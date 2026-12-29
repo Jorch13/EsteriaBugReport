@@ -1,0 +1,8 @@
+## Interface: 30300
+## Title: Esteria Bug Report
+## Notes: Herramienta de reportes de errores para EsteriaWoW
+## Author: Esteria Community
+## Version: 2.0.0
+## SavedVariables: EsteriaBugDB
+
+Core.lua
