@@ -1,12 +1,10 @@
 --[[
     Esteria Bug Report
-    Version: 2.0.0
+    Version: 2.1.0
     Target: World of Warcraft 3.3.5a (Interface 30300)
 
     This addon intentionally relies on the native WotLK 3.3.5 interface API.
-]]
-
--- Keep the original SavedVariables name so reports created by v1 are retained.
+]] -- Keep the original SavedVariables name so reports created by v1 are retained.
 if type(EsteriaBugDB) ~= "table" then
     EsteriaBugDB = {}
 end
@@ -16,39 +14,62 @@ end
 EsteriaBugDB.version = 2
 
 local DB = EsteriaBugDB
+local Addon = EsteriaBugReport or {}
+local LOCALES = Addon.Locales or {}
+local LANGUAGES = Addon.Languages or {{
+    value = "esES",
+    label = "Español"
+}, {
+    value = "enUS",
+    label = "English"
+}, {
+    value = "ruRU",
+    label = "Русский"
+}}
+
 local MAX_DRAFTS = 25
 local UI_WIDTH = 800
 local UI_HEIGHT = 680
 
 local COLORS = {
-    background = { 0.035, 0.045, 0.075, 0.98 },
-    panel = { 0.065, 0.080, 0.125, 0.97 },
-    panelAlt = { 0.085, 0.105, 0.160, 0.95 },
-    border = { 0.34, 0.29, 0.20, 1 },
-    gold = { 0.88, 0.69, 0.32, 1 },
-    text = { 0.88, 0.90, 0.95, 1 },
-    muted = { 0.55, 0.61, 0.72, 1 },
-    green = { 0.35, 0.82, 0.56, 1 },
-    red = { 1, 0.32, 0.30, 1 },
+    background = {0.035, 0.045, 0.075, 0.98},
+    panel = {0.065, 0.080, 0.125, 0.97},
+    panelAlt = {0.085, 0.105, 0.160, 0.95},
+    border = {0.34, 0.29, 0.20, 1},
+    gold = {0.88, 0.69, 0.32, 1},
+    text = {0.88, 0.90, 0.95, 1},
+    muted = {0.55, 0.61, 0.72, 1},
+    green = {0.35, 0.82, 0.56, 1},
+    red = {1, 0.32, 0.30, 1}
 }
 
-local CATEGORIES = {
-    { value = "gameplay", label = "Jugabilidad" },
-    { value = "interface", label = "Interfaz" },
-    { value = "quest", label = "Misiones" },
-    { value = "item", label = "Objetos" },
-    { value = "class-race", label = "Clases y razas" },
-    { value = "combat", label = "Combate" },
-    { value = "performance", label = "Rendimiento" },
-    { value = "other", label = "Otros" },
-}
+local function DetectLocale()
+    local clientLocale = GetLocale and GetLocale() or "esES"
+    if clientLocale == "esMX" then
+        return "esES"
+    end
+    if clientLocale == "enGB" then
+        return "enUS"
+    end
+    if LOCALES[clientLocale] then
+        return clientLocale
+    end
+    return "esES"
+end
 
-local FREQUENCIES = {
-    { value = "always", label = "Siempre" },
-    { value = "intermittent", label = "A veces" },
-    { value = "once", label = "Solo una vez" },
-    { value = "unknown", label = "No lo sé" },
-}
+local currentLocale = DB.locale
+if not LOCALES[currentLocale] then
+    currentLocale = DetectLocale()
+    DB.locale = currentLocale
+end
+
+local function L(key)
+    local dict = LOCALES[currentLocale] or LOCALES.esES or {}
+    if dict[key] ~= nil then
+        return dict[key]
+    end
+    return LOCALES.esES and LOCALES.esES[key] or key
+end
 
 local categoryValue = "gameplay"
 local frequencyValue = "always"
@@ -59,13 +80,15 @@ local activeTab = "report"
 -- Forward declarations keep addon state local and let tabs reference later UI.
 local frame
 local reportPanel, previewPanel, historyPanel
-local categoryDropdown, frequencyDropdown
+local langDropdown, categoryDropdown, frequencyDropdown
+local langLabel, categoryLabel, frequencyLabel, titleLabel, happenedLabel, expectedLabel
+local stepsLabel, launcherLabel, graphicsLabel, contextLabel, previewLabel
 local titleBox, happenedBox, expectedBox, stepsBox, launcherBox, graphicsBox
-local previewBox, previewCounter
+local previewBox, previewCounter, environmentHint, historyInfo
 local reportGenerate, reportSave, reportClear
 local previewBack, previewSelect, previewSave
 local historyNew, historyClear
-local RefreshHistory, UpdateCounter, UpdatePreview
+local RefreshHistory, UpdateCounter, UpdatePreview, ApplyLocale
 
 local function Trim(value)
     value = tostring(value or "")
@@ -95,7 +118,7 @@ end
 local function SafeValue(value, fallback)
     value = Trim(value)
     if value == "" then
-        return fallback or "No indicado"
+        return fallback or L("notIndicated")
     end
     return value
 end
@@ -116,7 +139,12 @@ local function CreateBackdrop(parent, background, border)
         tile = true,
         tileSize = 16,
         edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        insets = {
+            left = 3,
+            right = 3,
+            top = 3,
+            bottom = 3
+        }
     })
     parent:SetBackdropColor(background[1], background[2], background[3], background[4])
     local edge = border or COLORS.border
@@ -156,7 +184,7 @@ end
 local function CreateTextArea(parent, width, height, maxLetters)
     local shell = CreateFrame("Frame", nil, parent)
     shell:SetSize(width, height)
-    CreateBackdrop(shell, COLORS.panelAlt, { 0.22, 0.27, 0.36, 1 })
+    CreateBackdrop(shell, COLORS.panelAlt, {0.22, 0.27, 0.36, 1})
 
     local scroll = CreateFrame("ScrollFrame", nil, shell)
     scroll:SetPoint("TOPLEFT", shell, "TOPLEFT", 6, -6)
@@ -186,8 +214,12 @@ local function CreateTextArea(parent, width, height, maxLetters)
     scroll:SetScript("OnMouseWheel", function(self, delta)
         local nextValue = self:GetVerticalScroll() - (delta * 32)
         local maxValue = self:GetVerticalScrollRange()
-        if nextValue < 0 then nextValue = 0 end
-        if nextValue > maxValue then nextValue = maxValue end
+        if nextValue < 0 then
+            nextValue = 0
+        end
+        if nextValue > maxValue then
+            nextValue = maxValue
+        end
         self:SetVerticalScroll(nextValue)
     end)
 
@@ -203,16 +235,24 @@ local function FindLabel(items, value)
             return items[i].label
         end
     end
-    return items[1].label
+    return items[1] and items[1].label or tostring(value or "")
 end
 
-local function CreateDropdown(parent, name, items, width, x, y, initialValue, onChanged)
+local function CreateDropdown(parent, name, itemsProvider, width, x, y, initialValue, onChanged)
     local dropdown = CreateFrame("Frame", name, parent, "UIDropDownMenuTemplate")
     dropdown:SetPoint("TOPLEFT", parent, "TOPLEFT", x - 16, y)
     UIDropDownMenu_SetWidth(dropdown, width)
 
     local selected = initialValue
+    local function GetItems()
+        if type(itemsProvider) == "function" then
+            return itemsProvider()
+        end
+        return itemsProvider
+    end
+
     UIDropDownMenu_Initialize(dropdown, function(self, level)
+        local items = GetItems()
         local i
         for i = 1, #items do
             local item = items[i]
@@ -233,12 +273,16 @@ local function CreateDropdown(parent, name, items, width, x, y, initialValue, on
     end)
 
     UIDropDownMenu_SetSelectedValue(dropdown, selected)
-    UIDropDownMenu_SetText(dropdown, FindLabel(items, selected))
+    UIDropDownMenu_SetText(dropdown, FindLabel(GetItems(), selected))
 
     dropdown.SetValue = function(self, value)
         selected = value
         UIDropDownMenu_SetSelectedValue(self, value)
-        UIDropDownMenu_SetText(self, FindLabel(items, value))
+        UIDropDownMenu_SetText(self, FindLabel(GetItems(), value))
+    end
+    dropdown.RefreshText = function()
+        UIDropDownMenu_SetSelectedValue(dropdown, selected)
+        UIDropDownMenu_SetText(self, FindLabel(GetItems(), selected))
     end
     dropdown.GetValue = function()
         return selected
@@ -255,13 +299,13 @@ local function CapturePlayerData()
         realm = GetRealmName and GetRealmName() or "Unknown",
         zone = GetRealZoneText and GetRealZoneText() or "Unknown",
         subzone = GetSubZoneText and GetSubZoneText() or "",
-        coordinates = "N/D",
+        coordinates = "N/A",
         mapID = 0,
         client = "Unknown",
-        resolution = "No disponible",
+        resolution = L("notAvailable"),
         latencyHome = nil,
         latencyWorld = nil,
-        fps = nil,
+        fps = nil
     }
 
     local race = UnitRace("player")
@@ -273,8 +317,6 @@ local function CapturePlayerData()
         data.zone = data.zone .. " - " .. data.subzone
     end
 
-    -- GetPlayerMapPosition reads the currently selected map in WotLK.
-    -- Select the player's zone temporarily, then restore the previous map.
     local previousMap = 0
     if GetCurrentMapAreaID then
         previousMap = GetCurrentMapAreaID() or 0
@@ -332,7 +374,7 @@ local function GetFormData()
         expected = Trim(expectedBox.editBox:GetText()),
         steps = Trim(stepsBox.editBox:GetText()),
         launcher = Trim(launcherBox:GetText()),
-        graphics = Trim(graphicsBox:GetText()),
+        graphics = Trim(graphicsBox:GetText())
     }
 end
 
@@ -354,50 +396,41 @@ local function BuildReport(form, environment)
     form = form or GetFormData()
     environment = environment or CapturePlayerData()
 
-    local category = FindLabel(CATEGORIES, form.category)
-    local frequency = FindLabel(FREQUENCIES, form.frequency)
-    local zone = SafeValue(environment.zone, "Desconocida")
-    local character = SafeValue(environment.character, "Desconocido")
-    local realm = SafeValue(environment.realm, "Desconocido")
-    local coords = SafeValue(environment.coordinates, "N/D")
+    local category = FindLabel(L("categories"), form.category)
+    local frequency = FindLabel(L("frequencies"), form.frequency)
+    local zone = SafeValue(environment.zone, L("unknownFem"))
+    local character = SafeValue(environment.character, L("unknown"))
+    local realm = SafeValue(environment.realm, L("unknown"))
+    local coords = SafeValue(environment.coordinates, "N/A")
     local level = tostring(environment.level or "?")
-    local raceClass = SafeValue(environment.race, "Desconocida") .. " / " .. SafeValue(environment.class, "Desconocida")
+    local raceClass = SafeValue(environment.race, L("unknownFem")) .. " / " ..
+                          SafeValue(environment.class, L("unknownFem"))
 
-    local lines = {
-        string.format("## [%s] %s", category, SafeValue(form.title, "Reporte sin título")),
-        "",
-        "### Descripción",
-        "**Qué ha ocurrido:**",
-        SafeValue(form.happened, "No indicado"),
-        "",
-        "**Qué debería haber ocurrido:**",
-        SafeValue(form.expected, "No indicado"),
-        "",
-        "**Pasos para reproducirlo:**",
-        SafeValue(form.steps, "No indicados"),
-        "",
-        "**Frecuencia:** " .. frequency,
-        "",
-        "### Entorno",
-        "- **Personaje:** " .. character .. " (nivel " .. level .. ")",
-        "- **Raza / clase:** " .. raceClass,
-        "- **Reino:** " .. realm,
-        "- **Zona:** " .. zone .. " (" .. coords .. ")",
-        "- **Cliente:** " .. SafeValue(environment.client, "Desconocido"),
-        "- **Resolución:** " .. SafeValue(environment.resolution, "No disponible"),
-    }
+    local lines = {string.format("## [%s] %s", category, SafeValue(form.title, L("reportUntitled"))), "",
+                   "### " .. L("sectionDesc"), "**" .. L("fieldHappened") .. "**",
+                   SafeValue(form.happened, L("notIndicated")), "", "**" .. L("fieldExpected") .. "**",
+                   SafeValue(form.expected, L("notIndicated")), "", "**" .. L("fieldSteps") .. "**",
+                   SafeValue(form.steps, L("notIndicatedPlural")), "",
+                   "**" .. L("fieldFrequency") .. "** " .. frequency, "", "### " .. L("sectionEnv"),
+                   "- **" .. L("envCharacter") .. "** " .. character .. " (" .. L("envLevel") .. " " .. level .. ")",
+                   "- **" .. L("envRaceClass") .. "** " .. raceClass, "- **" .. L("envRealm") .. "** " .. realm,
+                   "- **" .. L("envZone") .. "** " .. zone .. " (" .. coords .. ")",
+                   "- **" .. L("envClient") .. "** " .. SafeValue(environment.client, L("unknown")),
+                   "- **" .. L("envResolution") .. "** " .. SafeValue(environment.resolution, L("notAvailable"))}
 
     if environment.latencyHome or environment.latencyWorld then
-        lines[#lines + 1] = "- **Latencia:** hogar " .. tostring(environment.latencyHome or "?") .. " ms / mundo " .. tostring(environment.latencyWorld or "?") .. " ms"
+        lines[#lines + 1] = "- **" .. L("envLatency") .. "** " .. L("envLatencyHome") .. " " ..
+                                tostring(environment.latencyHome or "?") .. " ms / " .. L("envLatencyWorld") .. " " ..
+                                tostring(environment.latencyWorld or "?") .. " ms"
     end
     if environment.fps then
-        lines[#lines + 1] = "- **FPS:** " .. tostring(math.floor(environment.fps + 0.5))
+        lines[#lines + 1] = "- **" .. L("envFps") .. "** " .. tostring(math.floor(environment.fps + 0.5))
     end
     if IsNonEmpty(form.launcher) then
-        lines[#lines + 1] = "- **Versión del launcher:** " .. form.launcher
+        lines[#lines + 1] = "- **" .. L("envLauncher") .. "** " .. form.launcher
     end
     if IsNonEmpty(form.graphics) then
-        lines[#lines + 1] = "- **Ajustes gráficos adicionales:** " .. form.graphics
+        lines[#lines + 1] = "- **" .. L("envGraphics") .. "** " .. form.graphics
     end
 
     return table.concat(lines, "\n")
@@ -443,12 +476,12 @@ accent:SetVertexColor(COLORS.gold[1], COLORS.gold[2], COLORS.gold[3], 1)
 
 local title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 title:SetPoint("TOPLEFT", header, "TOPLEFT", 17, -13)
-title:SetText("ESTERIA  |  CENTRO DE REPORTES")
+title:SetText(L("title"))
 title:SetTextColor(COLORS.gold[1], COLORS.gold[2], COLORS.gold[3])
 
 local subtitle = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
-subtitle:SetText("Ayúdanos a mejorar el reino. Describe el problema y adjunta el contexto automáticamente.")
+subtitle:SetText(L("subtitle"))
 subtitle:SetTextColor(COLORS.muted[1], COLORS.muted[2], COLORS.muted[3])
 
 local closeButton = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -461,7 +494,7 @@ end)
 
 local tabBar = CreateFrame("Frame", nil, frame)
 tabBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -80)
-tabBar:SetSize(400, 30)
+tabBar:SetSize(420, 30)
 
 local tabButtons = {}
 local function SetVisible(widget, visible)
@@ -472,25 +505,28 @@ local function SetVisible(widget, visible)
     end
 end
 
-local function SetActiveTab(tab)
-    activeTab = tab
-    SetVisible(reportPanel, tab == "report")
-    SetVisible(previewPanel, tab == "preview")
-    SetVisible(historyPanel, tab == "history")
-
-    local keys = { "report", "preview", "history" }
+local function RefreshTabLabels()
+    local keys = {"report", "preview", "history"}
     local i
     for i = 1, #keys do
         local key = keys[i]
         local button = tabButtons[key]
         if button then
-            if key == tab then
+            if key == activeTab then
                 button:SetText("|cffffd36b" .. button.label .. "|r")
             else
                 button:SetText("|cffb7c2d4" .. button.label .. "|r")
             end
         end
     end
+end
+
+local function SetActiveTab(tab)
+    activeTab = tab
+    SetVisible(reportPanel, tab == "report")
+    SetVisible(previewPanel, tab == "preview")
+    SetVisible(historyPanel, tab == "history")
+    RefreshTabLabels()
 end
 
 local function CreateTab(key, label, x, width)
@@ -505,9 +541,9 @@ local function CreateTab(key, label, x, width)
     tabButtons[key] = button
 end
 
-CreateTab("report", "1. Nuevo reporte", 0, 132)
-CreateTab("preview", "2. Vista previa", 140, 132)
-CreateTab("history", "3. Borradores", 280, 132)
+CreateTab("report", L("tabReport"), 0, 132)
+CreateTab("preview", L("tabPreview"), 140, 132)
+CreateTab("history", L("tabHistory"), 280, 132)
 
 -- Content panels ------------------------------------------------------------
 
@@ -515,7 +551,7 @@ local function CreateContentPanel()
     local panel = CreateFrame("Frame", nil, frame)
     panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -116)
     panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 54)
-    CreateBackdrop(panel, COLORS.panel, { 0.18, 0.23, 0.33, 1 })
+    CreateBackdrop(panel, COLORS.panel, {0.18, 0.23, 0.33, 1})
     return panel
 end
 
@@ -525,34 +561,45 @@ historyPanel = CreateContentPanel()
 
 -- Report form ---------------------------------------------------------------
 
-CreateLabel(reportPanel, "CATEGORÍA", 15, -10)
-CreateLabel(reportPanel, "FRECUENCIA", 276, -10)
+categoryLabel = CreateLabel(reportPanel, L("categoryLabel"), 15, -10)
+frequencyLabel = CreateLabel(reportPanel, L("frequencyLabel"), 246, -10)
+langLabel = CreateLabel(reportPanel, L("langLabel"), 477, -10)
 
-categoryDropdown = CreateDropdown(reportPanel, "EsteriaBugCategoryDropDown", CATEGORIES, 220, 0, -23, categoryValue, function(value)
+categoryDropdown = CreateDropdown(reportPanel, "EsteriaBugCategoryDropDown", function()
+    return L("categories")
+end, 190, 0, -23, categoryValue, function(value)
     categoryValue = value
 end)
-frequencyDropdown = CreateDropdown(reportPanel, "EsteriaBugFrequencyDropDown", FREQUENCIES, 220, 262, -23, frequencyValue, function(value)
+frequencyDropdown = CreateDropdown(reportPanel, "EsteriaBugFrequencyDropDown", function()
+    return L("frequencies")
+end, 190, 232, -23, frequencyValue, function(value)
     frequencyValue = value
 end)
+langDropdown = CreateDropdown(reportPanel, "EsteriaBugLangDropDown", LANGUAGES, 175, 463, -23, currentLocale,
+    function(value)
+        currentLocale = value
+        DB.locale = value
+        ApplyLocale()
+    end)
 
-CreateLabel(reportPanel, "TÍTULO DEL PROBLEMA", 15, -62)
+titleLabel = CreateLabel(reportPanel, L("titleLabel"), 15, -62)
 titleBox = CreateTextInput(reportPanel, 742, 25, 180)
 titleBox:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 15, -78)
 
-CreateLabel(reportPanel, "QUÉ HA OCURRIDO", 15, -119)
-CreateLabel(reportPanel, "QUÉ DEBERÍA HABER OCURRIDO", 390, -119)
+happenedLabel = CreateLabel(reportPanel, L("happenedLabel"), 15, -119)
+expectedLabel = CreateLabel(reportPanel, L("expectedLabel"), 390, -119)
 happenedBox = CreateTextArea(reportPanel, 360, 108, 3500)
 happenedBox:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 15, -136)
 expectedBox = CreateTextArea(reportPanel, 360, 108, 3500)
 expectedBox:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 390, -136)
 
-CreateLabel(reportPanel, "PASOS PARA REPRODUCIRLO", 15, -256)
+stepsLabel = CreateLabel(reportPanel, L("stepsLabel"), 15, -256)
 stepsBox = CreateTextArea(reportPanel, 735, 89, 3500)
 stepsBox:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 15, -273)
 stepsBox.editBox:SetText("1. ")
 
-CreateLabel(reportPanel, "VERSIÓN DEL LAUNCHER (OPCIONAL)", 15, -379)
-CreateLabel(reportPanel, "AJUSTES GRÁFICOS (OPCIONAL)", 390, -379)
+launcherLabel = CreateLabel(reportPanel, L("launcherLabel"), 15, -379)
+graphicsLabel = CreateLabel(reportPanel, L("graphicsLabel"), 390, -379)
 launcherBox = CreateTextInput(reportPanel, 360, 25, 100)
 launcherBox:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 15, -395)
 launcherBox:SetText("")
@@ -560,20 +607,20 @@ graphicsBox = CreateTextInput(reportPanel, 360, 25, 150)
 graphicsBox:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 390, -395)
 graphicsBox:SetText("")
 
-CreateLabel(reportPanel, "CONTEXTO QUE SE AÑADIRÁ AUTOMÁTICAMENTE", 15, -435)
-local environmentHint = reportPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+contextLabel = CreateLabel(reportPanel, L("contextLabel"), 15, -435)
+environmentHint = reportPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 environmentHint:SetPoint("TOPLEFT", reportPanel, "TOPLEFT", 15, -454)
 environmentHint:SetWidth(730)
 environmentHint:SetJustifyH("LEFT")
-environmentHint:SetText("Personaje, raza, clase, reino, zona, coordenadas, versión del cliente, resolución, latencia y FPS.")
+environmentHint:SetText(L("contextHint"))
 environmentHint:SetTextColor(COLORS.muted[1], COLORS.muted[2], COLORS.muted[3])
 
 -- Preview -------------------------------------------------------------------
 
-CreateLabel(previewPanel, "VISTA PREVIA DEL REPORTE  ·  FORMATO MARKDOWN", 15, -11)
+previewLabel = CreateLabel(previewPanel, L("previewTitle"), 15, -11)
 previewBox = CreateTextArea(previewPanel, 744, 405, 10000)
 previewBox:SetPoint("TOPLEFT", previewPanel, "TOPLEFT", 12, -30)
-previewBox.editBox:SetText("Genera un reporte desde la pestaña «Nuevo reporte» para ver aquí el texto que podrás pegar en Discord.")
+previewBox.editBox:SetText(L("previewPlaceholder"))
 previewBox.editBox:SetScript("OnTextChanged", function(self)
     local textHeight = self:GetStringHeight() or 0
     self:SetHeight(math.max(393, textHeight + 18))
@@ -582,14 +629,13 @@ end)
 
 previewCounter = previewPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 previewCounter:SetPoint("BOTTOMLEFT", previewPanel, "BOTTOMLEFT", 15, 15)
-previewCounter:SetText("0 / 2000 caracteres")
+previewCounter:SetText(string.format(L("counterFormat"), 0))
 previewCounter:SetTextColor(COLORS.muted[1], COLORS.muted[2], COLORS.muted[3])
 
 -- Draft history -------------------------------------------------------------
 
-local historyInfo = historyPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+historyInfo = historyPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 historyInfo:SetPoint("TOPLEFT", historyPanel, "TOPLEFT", 15, -12)
-historyInfo:SetText("Tus reportes guardados se almacenan localmente en SavedVariables.")
 historyInfo:SetTextColor(COLORS.muted[1], COLORS.muted[2], COLORS.muted[3])
 
 local historyScroll = CreateFrame("ScrollFrame", "EsteriaBugHistoryScroll", historyPanel, "UIPanelScrollFrameTemplate")
@@ -613,12 +659,12 @@ local function GetDraftTitle(draft)
             return firstLine
         end
     end
-    return "Borrador sin título"
+    return L("draftUntitled")
 end
 
 RefreshHistory = function()
     local total = #DB.drafts
-    historyInfo:SetText("" .. total .. " borrador(es) guardado(s)  ·  Máximo " .. MAX_DRAFTS)
+    historyInfo:SetText(string.format(L("historyInfo"), total, MAX_DRAFTS))
     historyContent:SetHeight(math.max(total * 43, 1))
 
     local i
@@ -627,14 +673,14 @@ RefreshHistory = function()
         if not row then
             row = CreateFrame("Frame", nil, historyContent)
             row:SetSize(700, 39)
-            CreateBackdrop(row, COLORS.panelAlt, { 0.18, 0.23, 0.33, 1 })
+            CreateBackdrop(row, COLORS.panelAlt, {0.18, 0.23, 0.33, 1})
 
             row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             row.label:SetPoint("LEFT", row, "LEFT", 10, 0)
             row.label:SetWidth(450)
             row.label:SetJustifyH("LEFT")
 
-            row.loadButton = CreateButton(row, "Cargar", 76, 24, function()
+            row.loadButton = CreateButton(row, L("loadBtn"), 76, 24, function()
                 local index = row.draftIndex
                 local draft = DB.drafts[index]
                 if draft then
@@ -654,17 +700,17 @@ RefreshHistory = function()
                         UpdateCounter()
                         SetActiveTab("preview")
                     end
-                    ShowMessage("Borrador cargado.", false)
+                    ShowMessage(L("draftLoaded"), false)
                 end
             end)
             row.loadButton:SetPoint("RIGHT", row, "RIGHT", -88, 0)
 
-            row.deleteButton = CreateButton(row, "Borrar", 72, 24, function()
+            row.deleteButton = CreateButton(row, L("deleteBtn"), 72, 24, function()
                 local index = row.draftIndex
                 if DB.drafts[index] then
                     table.remove(DB.drafts, index)
                     RefreshHistory()
-                    ShowMessage("Borrador eliminado.", false)
+                    ShowMessage(L("draftDeleted"), false)
                 end
             end)
             row.deleteButton:SetPoint("RIGHT", row, "RIGHT", -8, 0)
@@ -677,7 +723,10 @@ RefreshHistory = function()
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", historyContent, "TOPLEFT", 0, -((i - 1) * 43))
             row.draftIndex = i
-            row.label:SetText(GetDraftTitle(draft) .. "  |cff8794aa·  " .. tostring(draft.time or "Fecha desconocida") .. "|r")
+            row.loadButton:SetText(L("loadBtn"))
+            row.deleteButton:SetText(L("deleteBtn"))
+            row.label:SetText(GetDraftTitle(draft) .. "  |cff8794aa·  " .. tostring(draft.time or L("unknownDate")) ..
+                                  "|r")
             row:Show()
         else
             row:Hide()
@@ -691,16 +740,20 @@ end
 
 UpdateCounter = function()
     local count = Utf8Length(generatedReport)
-    local message = count .. " / 2000 caracteres"
+    local message = string.format(L("counterFormat"), count)
     if count > 2000 then
-        previewCounter:SetText("|cffff5555" .. message .. "  ·  Supera el límite habitual de Discord|r")
+        previewCounter:SetText("|cffff5555" .. message .. L("counterOverLimit") .. "|r")
     else
         previewCounter:SetText("|cff8dd9a7" .. message .. "|r")
     end
 end
 
 UpdatePreview = function()
-    previewBox.editBox:SetText(generatedReport or "")
+    if generatedReport and generatedReport ~= "" then
+        previewBox.editBox:SetText(generatedReport)
+    else
+        previewBox.editBox:SetText(L("previewPlaceholder"))
+    end
     previewBox.scrollFrame:SetVerticalScroll(0)
     UpdateCounter()
 end
@@ -708,12 +761,12 @@ end
 local function GeneratePreview()
     local form = GetFormData()
     if not IsNonEmpty(form.title) then
-        ShowMessage("Escribe un título antes de generar el reporte.", true)
+        ShowMessage(L("needTitle"), true)
         titleBox:SetFocus()
         return false
     end
     if not IsNonEmpty(form.happened) then
-        ShowMessage("Describe qué ha ocurrido antes de generar el reporte.", true)
+        ShowMessage(L("needHappened"), true)
         happenedBox.editBox:SetFocus()
         return false
     end
@@ -722,7 +775,7 @@ local function GeneratePreview()
     generatedReport = BuildReport(form, currentEnvironment)
     UpdatePreview()
     SetActiveTab("preview")
-    ShowMessage("Vista previa generada.", false)
+    ShowMessage(L("previewGenerated"), false)
     return true
 end
 
@@ -739,11 +792,11 @@ local function SaveDraft()
 
     local entry = {
         id = tostring(time()) .. "-" .. tostring(#DB.drafts + 1),
-        title = SafeValue(form.title, "Borrador sin título"),
+        title = SafeValue(form.title, L("draftUntitled")),
         time = date("%Y-%m-%d %H:%M:%S"),
         text = report,
         form = form,
-        environment = environment,
+        environment = environment
     }
 
     table.insert(DB.drafts, 1, entry)
@@ -757,7 +810,7 @@ local function SaveDraft()
     if report ~= "" then
         UpdatePreview()
     end
-    ShowMessage("Borrador guardado.", false)
+    ShowMessage(L("draftSaved"), false)
 end
 
 local function ClearForm()
@@ -780,40 +833,40 @@ end
 
 -- Footer buttons ------------------------------------------------------------
 
-reportGenerate = CreateButton(frame, "Generar vista previa", 150, 26, GeneratePreview)
+reportGenerate = CreateButton(frame, L("generateBtn"), 150, 26, GeneratePreview)
 reportGenerate:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -330, 16)
-reportSave = CreateButton(frame, "Guardar borrador", 130, 26, SaveDraft)
+reportSave = CreateButton(frame, L("saveBtn"), 130, 26, SaveDraft)
 reportSave:SetPoint("RIGHT", reportGenerate, "LEFT", -8, 0)
-reportClear = CreateButton(frame, "Limpiar", 90, 26, ClearForm)
+reportClear = CreateButton(frame, L("clearBtn"), 90, 26, ClearForm)
 reportClear:SetPoint("RIGHT", reportSave, "LEFT", -8, 0)
 
-previewBack = CreateButton(frame, "Volver al formulario", 150, 26, function()
+previewBack = CreateButton(frame, L("backBtn"), 150, 26, function()
     SetActiveTab("report")
 end)
 previewBack:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -330, 16)
-previewSelect = CreateButton(frame, "Seleccionar texto", 130, 26, function()
+previewSelect = CreateButton(frame, L("selectBtn"), 130, 26, function()
     previewBox.editBox:SetFocus()
     previewBox.editBox:HighlightText()
-    ShowMessage("Texto seleccionado. Pulsa Ctrl+C y pégalo en Discord.", false)
+    ShowMessage(L("textSelected"), false)
 end)
 previewSelect:SetPoint("RIGHT", previewBack, "LEFT", -8, 0)
-previewSave = CreateButton(frame, "Guardar borrador", 130, 26, SaveDraft)
+previewSave = CreateButton(frame, L("saveBtn"), 130, 26, SaveDraft)
 previewSave:SetPoint("RIGHT", previewSelect, "LEFT", -8, 0)
 
-historyNew = CreateButton(frame, "Nuevo reporte", 130, 26, function()
+historyNew = CreateButton(frame, L("newReportBtn"), 130, 26, function()
     SetActiveTab("report")
 end)
 historyNew:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -160, 16)
-historyClear = CreateButton(frame, "Borrar historial", 130, 26, function()
+historyClear = CreateButton(frame, L("clearHistoryBtn"), 130, 26, function()
     DB.drafts = {}
     RefreshHistory()
-    ShowMessage("Historial eliminado.", false)
+    ShowMessage(L("historyCleared"), false)
 end)
 historyClear:SetPoint("RIGHT", historyNew, "LEFT", -8, 0)
 
 local footerHint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 footerHint:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 23)
-footerHint:SetText("/bug  ·  /bugreport")
+footerHint:SetText("/bug  ·  /bugreport  ·  /buglang")
 footerHint:SetTextColor(COLORS.muted[1], COLORS.muted[2], COLORS.muted[3])
 
 local function UpdateFooter()
@@ -834,10 +887,52 @@ SetActiveTab = function(tab)
     UpdateFooter()
 end
 
+ApplyLocale = function()
+    title:SetText(L("title"))
+    subtitle:SetText(L("subtitle"))
+
+    tabButtons.report.label = L("tabReport")
+    tabButtons.preview.label = L("tabPreview")
+    tabButtons.history.label = L("tabHistory")
+    RefreshTabLabels()
+
+    langLabel:SetText(L("langLabel"))
+    categoryLabel:SetText(L("categoryLabel"))
+    frequencyLabel:SetText(L("frequencyLabel"))
+    titleLabel:SetText(L("titleLabel"))
+    happenedLabel:SetText(L("happenedLabel"))
+    expectedLabel:SetText(L("expectedLabel"))
+    stepsLabel:SetText(L("stepsLabel"))
+    launcherLabel:SetText(L("launcherLabel"))
+    graphicsLabel:SetText(L("graphicsLabel"))
+    contextLabel:SetText(L("contextLabel"))
+    environmentHint:SetText(L("contextHint"))
+    previewLabel:SetText(L("previewTitle"))
+
+    langDropdown:SetValue(currentLocale)
+    categoryDropdown:RefreshText()
+    frequencyDropdown:RefreshText()
+
+    reportGenerate:SetText(L("generateBtn"))
+    reportSave:SetText(L("saveBtn"))
+    reportClear:SetText(L("clearBtn"))
+    previewBack:SetText(L("backBtn"))
+    previewSelect:SetText(L("selectBtn"))
+    previewSave:SetText(L("saveBtn"))
+    historyNew:SetText(L("newReportBtn"))
+    historyClear:SetText(L("clearHistoryBtn"))
+
+    if generatedReport ~= "" and currentEnvironment then
+        generatedReport = BuildReport(GetFormData(), currentEnvironment)
+    end
+
+    UpdatePreview()
+    RefreshHistory()
+end
+
 -- Initial state -------------------------------------------------------------
 
-UpdatePreview()
-RefreshHistory()
+ApplyLocale()
 SetActiveTab("report")
 
 if type(UISpecialFrames) == "table" then
@@ -859,13 +954,17 @@ SLASH_ESTERIABUG2 = "/bugreport"
 SlashCmdList["ESTERIABUG"] = function(message)
     message = string.lower(Trim(message))
     if message == "history" or message == "historial" then
-        if not frame:IsShown() then frame:Show() end
+        if not frame:IsShown() then
+            frame:Show()
+        end
         SetActiveTab("history")
         RefreshHistory()
         return
     end
     if message == "new" or message == "nuevo" then
-        if not frame:IsShown() then frame:Show() end
+        if not frame:IsShown() then
+            frame:Show()
+        end
         ClearForm()
         return
     end
@@ -876,4 +975,29 @@ SlashCmdList["ESTERIABUG"] = function(message)
         frame:Show()
         SetActiveTab("report")
     end
+end
+
+SLASH_ESTERIABUGLANG1 = "/buglang"
+SlashCmdList["ESTERIABUGLANG"] = function(message)
+    message = Trim(message)
+    local map = {
+        es = "esES",
+        eses = "esES",
+        spanish = "esES",
+        en = "enUS",
+        enus = "enUS",
+        english = "enUS",
+        ru = "ruRU",
+        ruru = "ruRU",
+        russian = "ruRU"
+    }
+    local target = map[string.lower(message)]
+    if not target then
+        ShowMessage(L("langUsage"), false)
+        return
+    end
+    currentLocale = target
+    DB.locale = target
+    ApplyLocale()
+    ShowMessage(string.format(L("langChanged"), target), false)
 end
