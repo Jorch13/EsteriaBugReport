@@ -7,7 +7,7 @@ Addon de reportes de errores para EsteriaWoW y clientes compatibles con World of
 1. Copia la carpeta `EsteriaBugReport` dentro de `Interface/AddOns/`.
 2. Comprueba que los archivos `EsteriaBugReport.toc`, `Locales.lua` y `Core.lua` están directamente dentro de esa carpeta.
 3. Reinicia el cliente o ejecuta `/reload`.
-4. Abre la ventana con `/bug` o `/bugreport`.
+4. Abre la ventana con `/ebr` o `/bugreport`.
 
 ## Uso
 
