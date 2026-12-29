@@ -7,3 +7,4 @@
 
 Locales.lua
 Core.lua
+Commands.lua

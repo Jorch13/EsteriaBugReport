@@ -115,6 +115,23 @@ local function Utf8Length(value)
     return count
 end
 
+local function EstimateEditBoxHeight(editBox, minHeight)
+    local lines = 1
+    if editBox.GetNumLines then
+        local numLines = editBox:GetNumLines()
+        if numLines and numLines > 0 then
+            lines = numLines
+        end
+    else
+        local text = editBox:GetText() or ""
+        for _ in string.gmatch(text, "\n") do
+            lines = lines + 1
+        end
+    end
+    local lineHeight = 14
+    return math.max(minHeight, (lines * lineHeight) + 24)
+end
+
 local function SafeValue(value, fallback)
     value = Trim(value)
     if value == "" then
@@ -204,9 +221,7 @@ local function CreateTextArea(parent, width, height, maxLetters)
         self:ClearFocus()
     end)
     edit:SetScript("OnTextChanged", function(self)
-        local textHeight = self:GetStringHeight() or 0
-        local neededHeight = math.max(height - 12, textHeight + 18)
-        self:SetHeight(neededHeight)
+        self:SetHeight(EstimateEditBoxHeight(self, height - 12))
         scroll:UpdateScrollChildRect()
     end)
 
@@ -282,7 +297,7 @@ local function CreateDropdown(parent, name, itemsProvider, width, x, y, initialV
     end
     dropdown.RefreshText = function()
         UIDropDownMenu_SetSelectedValue(dropdown, selected)
-        UIDropDownMenu_SetText(self, FindLabel(GetItems(), selected))
+        UIDropDownMenu_SetText(dropdown, FindLabel(GetItems(), selected))
     end
     dropdown.GetValue = function()
         return selected
@@ -622,8 +637,7 @@ previewBox = CreateTextArea(previewPanel, 744, 405, 10000)
 previewBox:SetPoint("TOPLEFT", previewPanel, "TOPLEFT", 12, -30)
 previewBox.editBox:SetText(L("previewPlaceholder"))
 previewBox.editBox:SetScript("OnTextChanged", function(self)
-    local textHeight = self:GetStringHeight() or 0
-    self:SetHeight(math.max(393, textHeight + 18))
+    self:SetHeight(EstimateEditBoxHeight(self, 393))
     previewBox.scrollFrame:UpdateScrollChildRect()
 end)
 
@@ -949,47 +963,16 @@ if type(UISpecialFrames) == "table" then
     end
 end
 
-SLASH_ESTERIABUG1 = "/bug"
-SLASH_ESTERIABUG2 = "/bugreport"
-SlashCmdList["ESTERIABUG"] = function(message)
-    message = string.lower(Trim(message))
-    if message == "history" or message == "historial" then
-        if not frame:IsShown() then
-            frame:Show()
-        end
-        SetActiveTab("history")
-        RefreshHistory()
-        return
-    end
-    if message == "new" or message == "nuevo" then
-        if not frame:IsShown() then
-            frame:Show()
-        end
-        ClearForm()
-        return
-    end
+-- Initial state -------------------------------------------------------------
 
-    if frame:IsShown() then
-        frame:Hide()
-    else
-        frame:Show()
-        SetActiveTab("report")
-    end
-end
 
 SLASH_ESTERIABUGLANG1 = "/buglang"
 SlashCmdList["ESTERIABUGLANG"] = function(message)
-    message = Trim(message)
+    message = Trim(message or "")
     local map = {
-        es = "esES",
-        eses = "esES",
-        spanish = "esES",
-        en = "enUS",
-        enus = "enUS",
-        english = "enUS",
-        ru = "ruRU",
-        ruru = "ruRU",
-        russian = "ruRU"
+        es = "esES", eses = "esES", spanish = "esES",
+        en = "enUS", enus = "enUS", english = "enUS",
+        ru = "ruRU", ruru = "ruRU", russian = "ruRU"
     }
     local target = map[string.lower(message)]
     if not target then
@@ -998,6 +981,6 @@ SlashCmdList["ESTERIABUGLANG"] = function(message)
     end
     currentLocale = target
     DB.locale = target
-    ApplyLocale()
+    pcall(ApplyLocale)
     ShowMessage(string.format(L("langChanged"), target), false)
 end
