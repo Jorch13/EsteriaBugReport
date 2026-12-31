@@ -1,10 +1,17 @@
 ## Interface: 30300
 ## Title: Esteria Bug Report
-## Notes: Herramienta de reportes de errores para EsteriaWoW
-## Author: Esteria Community
-## Version: 2.1.0
+## Notes: In-game bug report builder with automatic environment context and Discord Markdown export.
+## Notes-esES: Generador de reportes de errores con captura automática de entorno y exportación a Markdown para Discord.
+## Notes-ruRU: Генератор отчётов об ошибках с автоматическим сбором контекста и экспортом в Markdown для Discord.
+## Author: EsteriaWoW
+## Version: 2.2.0
 ## SavedVariables: EsteriaBugDB
 
 Locales.lua
 Core.lua
+Environment.lua
+Report.lua
+Widgets.lua
+UI.lua
+Minimap.lua
 Commands.lua

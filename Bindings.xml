@@ -1,0 +1,12 @@
+<Bindings>
+    <Binding name="ESTERIABUG_TOGGLE" header="ESTERIABUG">
+        if EsteriaBugReport and EsteriaBugReport.ToggleUI then
+            EsteriaBugReport.ToggleUI()
+        end
+    </Binding>
+    <Binding name="ESTERIABUG_NEW">
+        if EsteriaBugReport and EsteriaBugReport.OpenNewReport then
+            EsteriaBugReport.OpenNewReport()
+        end
+    </Binding>
+</Bindings>
