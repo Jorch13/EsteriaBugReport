@@ -41,13 +41,6 @@ The addon attaches character, level, race, class (with language-independent clas
 
 ## Files
 
-- `EsteriaBugReport.toc`: addon manifest and module load order.
-- `Bindings.xml`: optional WoW keybindings (auto-loaded by the client).
-- `Locales.lua`: localization tables (`esES`, `enUS`, `ruRU`), categories, frequencies, and report templates.
-- `Core.lua`: SavedVariables initialization, v1→v2 migration, localization helper, and shared utilities.
-- `Environment.lua`: cached context capture (zone/coords, target NPC, active addons, client/video/network stats).
-- `Report.lua`: Markdown report builder and draft size guard.
-- `Widgets.lua`: reusable WotLK 3.3.5a UI frames, tooltips, dropdowns, and `Tab` navigation.
-- `UI.lua`: main window, form, live preview, searchable draft history, and confirmation dialogs.
-- `Minimap.lua`: draggable minimap button.
-- `Commands.lua`: unified slash command handlers (`/bug`, `/ebr`, `/bugreport`, `/buglang`).
+- `EsteriaBugReport.toc`: manifiesto del addon y orden de carga (`Locales.lua` antes que `Core.lua`).
+- `Locales.lua`: diccionarios de idiomas (`esES`, `enUS`, `ruRU`) y etiquetas de categorías/frecuencias.
+- `Core.lua`: interfaz, captura de contexto, generación de Markdown, selector de idioma y persistencia de borradores.
